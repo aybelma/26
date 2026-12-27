@@ -22,3 +22,7 @@ Après une coupure : *Exécution → Tout exécuter*. Les étapes finies sont re
 | `02_donnees_*/04_resultats_*` | tableaux CSV et `figures/` en PDF, SVG et PNG |
 
 Ne mettez jamais votre clé API dans le notebook : ce dépôt est public.
+
+## Monte Carlo magnétique (Fortran)
+
+Dossier [`monte_carlo_fortran/`](monte_carlo_fortran/) : deux programmes, spinelle ABB'X4 et pérovskite AA'BB'X3, avec les modèles d'Ising, de Potts, XY et de Heisenberg.

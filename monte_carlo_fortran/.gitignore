@@ -1,0 +1,5 @@
+build/
+/spinelle
+/perovskite
+resultats_*/
+tests/tmp/
