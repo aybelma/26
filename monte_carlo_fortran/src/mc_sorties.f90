@@ -8,8 +8,16 @@ module mc_sorties
   implicit none
   private
   public :: preparer_dossier, ecrire_resultats, afficher_parametres
+  public :: ouvrir, entete_gnuplot, FMT_DAT, COUL, RAMPE, FORME, FORME_SERIE
 
-  character(len=*), parameter :: F = '(*(es15.6e3))'
+  ! styles des figures : une couleur fixe par site ; un seul bleu, du clair au
+  ! fonce, pour les series ordonnees (champs, temperatures, parametre balaye)
+  character(len=7), parameter :: COUL(4) = ['#257de0', '#f47230', '#00b894', '#f2a600']
+  character(len=7), parameter :: RAMPE(8) = ['#84b9f3', '#6aabf1', '#519ced', '#338ced', &
+       '#2370cd', '#1b64be', '#0f4a96', '#0e3d7e']
+  integer, parameter :: FORME(4) = [7, 5, 9, 11], FORME_SERIE(6) = [6, 7, 4, 5, 8, 9]
+
+  character(len=*), parameter :: FMT_DAT = '(*(es15.6e3))'
 
 contains
 
@@ -75,7 +83,7 @@ contains
        call bloc(u, h, par%H(h))
        write(u, '(a)') '# T(K)  <|M|>  err  M_signee  err  M_parallele_au_champ  err  U4_Binder  err'
        do it = 1, par%nT
-          write(u, F) par%T(it), r%Mabs%v(it,h), r%Mabs%e(it,h), r%Msg%v(it,h), r%Msg%e(it,h), &
+          write(u, FMT_DAT) par%T(it), r%Mabs%v(it,h), r%Mabs%e(it,h), r%Msg%v(it,h), r%Msg%e(it,h), &
                r%Mh%v(it,h), r%Mh%e(it,h), r%U4%v(it,h), r%U4%e(it,h)
        end do
     end do
@@ -95,7 +103,7 @@ contains
        end do
        write(u, *)
        do it = 1, par%nT
-          write(u, F) par%T(it), (r%ms(a)%v(it,h), r%ms(a)%e(it,h), r%msg_s(a)%v(it,h), &
+          write(u, FMT_DAT) par%T(it), (r%ms(a)%v(it,h), r%ms(a)%e(it,h), r%msg_s(a)%v(it,h), &
                r%msg_s(a)%e(it,h), a = 1, par%ns)
        end do
     end do
@@ -116,7 +124,7 @@ contains
        write(u, *)
        do it = 1, par%nT
           chi = r%chi_para%v(it,h)
-          write(u, F) par%T(it), r%chi%v(it,h), r%chi%e(it,h), chi, r%chi_para%e(it,h), &
+          write(u, FMT_DAT) par%T(it), r%chi%v(it,h), r%chi%e(it,h), chi, r%chi_para%e(it,h), &
                1.0_dp/max(chi, 1.0e-30_dp), (r%chis(a)%v(it,h), r%chis(a)%e(it,h), a = 1, par%ns)
        end do
     end do
@@ -130,7 +138,7 @@ contains
        call bloc(u, h, par%H(h))
        write(u, '(a)') '# T(K)  E(J/mol)  err  C(J/mol/K)  err  S(J/mol/K)  err  DeltaH(J/mol)  err'
        do it = 1, par%nT
-          write(u, F) par%T(it), r%E%v(it,h), r%E%e(it,h), r%C%v(it,h), r%C%e(it,h), &
+          write(u, FMT_DAT) par%T(it), r%E%v(it,h), r%E%e(it,h), r%C%v(it,h), r%C%e(it,h), &
                r%S%v(it,h), r%S%e(it,h), r%dH%v(it,h), r%dH%e(it,h)
        end do
     end do
@@ -147,7 +155,7 @@ contains
           call bloc(u, h - 1, par%H(h))
           write(u, '(a)') '# T(K)  -dS_M(Maxwell)  err  -dS_M(directe)  err  dT_ad(K)  err'
           do it = 1, par%nT
-             write(u, F) par%T(it), ks*r%dSmax%v(it,h), ks*r%dSmax%e(it,h), ks*r%dSdir%v(it,h), &
+             write(u, FMT_DAT) par%T(it), ks*r%dSmax%v(it,h), ks*r%dSmax%e(it,h), ks*r%dSdir%v(it,h), &
                   ks*r%dSdir%e(it,h), r%dTad%v(it,h), r%dTad%e(it,h)
           end do
        end do
@@ -161,9 +169,9 @@ contains
           write(u, '(a,i0,a,f9.3,a)') '# index ', it - 1, ' : T = ', par%T(it), ' K'
           write(u, '(a)') '# B(T)  M(mu_B/formule)  err  M2  B/M      (B=0 : aimantation spontanee)'
           x = abs(r%Msg%v(it,0))
-          write(u, F) 0.0_dp, x, r%Msg%e(it,0), x*x, 0.0_dp
+          write(u, FMT_DAT) 0.0_dp, x, r%Msg%e(it,0), x*x, 0.0_dp
           do h = 1, par%nH
-             write(u, F) par%H(h), r%Mh%v(it,h), r%Mh%e(it,h), r%Mh%v(it,h)**2, &
+             write(u, FMT_DAT) par%H(h), r%Mh%v(it,h), r%Mh%e(it,h), r%Mh%v(it,h)**2, &
                   par%H(h)/sign(max(abs(r%Mh%v(it,h)), 1.0e-30_dp), r%Mh%v(it,h))
           end do
        end do
@@ -257,15 +265,22 @@ contains
 
   end subroutine ecrire_resume
 
+  subroutine entete_gnuplot(u, par)
+    integer, intent(in) :: u
+    type(parametres), intent(in) :: par
+    write(u, '(a)') '# Utilisation : cd '//trim(par%dossier)//' && gnuplot tracer.gp'
+    write(u, '(a)') 'set encoding utf8'
+    write(u, '(a)') 'set terminal pngcairo size 1500,1050 font "Sans,24" linewidth 2 background "white"'
+    write(u, '(a)') 'set border 3 lc rgb "#666666" lw 0.7'
+    write(u, '(a)') 'set tics nomirror tc rgb "#444444"'
+    write(u, '(a)') 'set grid lc rgb "#e2e2e2" lt 1 lw 0.5'
+    write(u, '(a)') 'set key outside top center horizontal noopaque samplen 2'
+  end subroutine entete_gnuplot
+
   subroutine ecrire_gnuplot(par, m, r)
     type(parametres), intent(in) :: par
     type(mesures), intent(in) :: m
     type(analyse), intent(in) :: r
-    ! couleurs fixes par site ; rampe d'un seul bleu pour les champs croissants
-    character(len=7), parameter :: coul(4) = ['#257de0', '#f47230', '#00b894', '#f2a600']
-    character(len=7), parameter :: rampe(8) = ['#84b9f3', '#6aabf1', '#519ced', '#338ced', &
-         '#2370cd', '#1b64be', '#0f4a96', '#0e3d7e']
-    integer, parameter :: forme(4) = [7, 5, 9, 11], formes_iso(6) = [6, 7, 4, 5, 8, 9]
     integer :: u, a, k, nc, i, n_iso
     character(len=60) :: ti
     character(len=20) :: un
@@ -278,13 +293,7 @@ contains
     un = merge('J kg^{-1} K^{-1}   ', 'J mol^{-1} K^{-1}  ', par%masse > 0.0_dp)
 
     call ouvrir(par, 'tracer.gp', u)
-    write(u, '(a)') '# Utilisation : cd '//trim(par%dossier)//' && gnuplot tracer.gp'
-    write(u, '(a)') 'set encoding utf8'
-    write(u, '(a)') 'set terminal pngcairo size 1500,1050 font "Sans,24" linewidth 2 background "white"'
-    write(u, '(a)') 'set border 3 lc rgb "#666666" lw 0.7'
-    write(u, '(a)') 'set tics nomirror tc rgb "#444444"'
-    write(u, '(a)') 'set grid lc rgb "#e2e2e2" lt 1 lw 0.5'
-    write(u, '(a)') 'set key outside top center horizontal noopaque samplen 2'
+    call entete_gnuplot(u, par)
     write(u, '(a)') 'set xlabel "T (K)"'
     write(u, '(a,f0.3,a)') 'set xrange [0:', par%T(par%nT), ']'
     write(u, '(a)') 'set style data lines'
@@ -306,7 +315,7 @@ contains
        write(u, '(a)') ', \'
        nc = 4*a
        write(u, '(a,i0,a,i0,3a,i0,3a)', advance='no') '     "aimantation_sites.dat" index 0 using 1:', nc, ':', nc + 1, &
-            ' with yerrorlines lc rgb "', coul(a), '" pt ', forme(a), ' ps 1.2 title "', trim(par%esp(a)%nom), '"'
+            ' with yerrorlines lc rgb "', COUL(a), '" pt ', FORME(a), ' ps 1.2 title "', trim(par%esp(a)%nom), '"'
     end do
     write(u, *)
 
@@ -323,7 +332,7 @@ contains
        if (i > 0) write(u, '(a)') ', \'
        write(u, '(a)', advance='no') trim(merge('plot ', '     ', i == 0))
        write(u, '(a,i0,a,i0,3a,i0,3a)', advance='no') ' "susceptibilite.dat" index 0 using 1:', nc, ':', nc + 1, &
-            ' with yerrorlines lc rgb "', coul(a), '" pt ', forme(a), ' ps 1.2 title "', trim(par%esp(a)%nom), '"'
+            ' with yerrorlines lc rgb "', COUL(a), '" pt ', FORME(a), ' ps 1.2 title "', trim(par%esp(a)%nom), '"'
        i = i + 1
     end do
     write(u, *)
@@ -372,8 +381,8 @@ contains
           write(ti, '(i0,a)') nint(par%T(k)), ' K'
           write(u, '(a)', advance='no') trim(merge('plot ', '     ', i == 1))
           write(u, '(a,i0,a,i0,5a)', advance='no') ' "isothermes.dat" index ', k - 1, &
-               ' using 1:2 with linespoints ps 1.2 pt ', formes_iso(i), ' lc rgb "', &
-               rampe(1 + nint(real((i - 1)*7, dp)/real(max(n_iso - 1, 1), dp))), '" title "', trim(ti), '"'
+               ' using 1:2 with linespoints ps 1.2 pt ', FORME_SERIE(i), ' lc rgb "', &
+               RAMPE(1 + nint(real((i - 1)*7, dp)/real(max(n_iso - 1, 1), dp))), '" title "', trim(ti), '"'
           if (i < n_iso) write(u, '(a)') ', \'
        end do
        write(u, *)
@@ -419,7 +428,7 @@ contains
          if (.not. premier) ti = 'notitle'
          write(u, '(a)', advance='no') trim(merge('plot ', '     ', j == 1 .and. premier))
          write(u, '(3a,i0,8a)', advance='no') ' ', fichier, ' index ', ih - 1, ' using ', cols, ' with ', style, &
-              ' lc rgb "', rampe(1 + nint(real(j*7, dp)/real(nb, dp))), '" ', trim(ti)
+              ' lc rgb "', RAMPE(1 + nint(real(j*7, dp)/real(nb, dp))), '" ', trim(ti)
          if (j < nb) write(u, '(a)') ', \'
       end do
     end subroutine courbes_champ

@@ -21,6 +21,10 @@ module mc_outils
   integer, parameter :: ISING = 1, POTTS = 2, XY = 3, HEISENBERG = 4
 
   integer, parameter :: NS_MAX = 4        ! nombre maximal de sites distincts
+  integer, parameter :: NTH_MAX = 20      ! nombre maximal de cycles d'hysteresis
+
+  ! --- types de calcul ---
+  integer, parameter :: MODE_TEMPERATURE = 1, MODE_DIAGRAMME = 2, MODE_HYSTERESIS = 3
 
   ! Une espece = un site magnetique distinct (A, B, B', ...)
   type :: espece
@@ -46,6 +50,16 @@ module mc_outils
      real(dp) :: theta_D = 0.0_dp       ! temperature de Debye (K), 0 = ignoree
      integer  :: n_atomes = 0           ! atomes par formule
      real(dp) :: masse = 0.0_dp         ! masse molaire (g/mol), 0 = ignoree
+     integer  :: mode = MODE_TEMPERATURE
+     ! diagramme de phase : parametre balaye et ses valeurs
+     character(len=20) :: nom_p = ''
+     real(dp), allocatable :: p(:)
+     ! cycles d'hysteresis
+     integer  :: nTh = 0
+     real(dp) :: Th(NTH_MAX) = 0.0_dp   ! temperatures des cycles (K)
+     integer  :: nB = 0                 ! points par branche
+     real(dp) :: B_max = 0.0_dp         ! champ maximal (T)
+     integer  :: n_therm_B = 0, n_mesure_B = 0
   end type parametres
 
   ! Generateur xoshiro256+ (Blackman & Vigna). Les additions sont faites
@@ -151,6 +165,21 @@ contains
        if (k >= 65 .and. k <= 90) m(i:i) = achar(k + 32)
     end do
   end function minuscule
+
+  pure function texte(x) result(c)
+    ! Nombre sans zeros inutiles : "50", "0.25", "-4.5"
+    real(dp), intent(in) :: x
+    character(len=16) :: c
+    integer :: n
+    write(c, '(f16.4)') x
+    c = adjustl(c)
+    n = len_trim(c)
+    do while (c(n:n) == '0')
+       c(n:n) = ' '; n = n - 1
+    end do
+    if (c(n:n) == '.') c(n:n) = ' '
+    if (c == '-0') c = '0'
+  end function texte
 
   function nom_modele(m) result(n)
     integer, intent(in) :: m

@@ -1,5 +1,5 @@
 ! ======================================================================
-!  Spinelle A B B' X4        ./spinelle entrees/spinelle.nml [modele]
+!  Spinelle A B B' X4        ./spinelle entrees/spinelle.nml [modele] [calcul]
 !
 !  ATTENTION : spins et couplages ci-dessous sont GENERIQUES (illustratifs),
 !  choisis pour obtenir un ferrimagnetique avec compensation. Remplacez-les
@@ -59,4 +59,29 @@
   theta_D       = 500.0    ! temperature de Debye (K), pour dT_ad ; 0 = ignoree
   n_atomes      = 7        ! atomes par formule
   masse_molaire = 0.0      ! g/mol ; si > 0, -dS_M est donne en J/(kg.K)
+/
+
+! ----------------------------------------------------------------------
+!  Type de calcul (peut aussi etre donne en ligne de commande)
+! ----------------------------------------------------------------------
+&calcul
+  mode = 'temperature'     ! 'temperature' : toutes les courbes M(T), S(T), dS_M...
+                           ! 'diagramme'   : diagramme de phase, T_c et T_comp
+                           ! 'hysteresis'  : cycles M(B)
+/
+
+&diagramme                 ! plage de T, MCS et n_ech : groupe &simulation (B = 0)
+  parametre = 'J_ABp'      ! un parametre numerique de &materiau :
+                           !   J_*, D_*, S_*, x_*, L...
+  p_min     = -10.0
+  p_max     = 0.0
+  n_p       = 6
+/
+
+&hysteresis                ! dynamique locale ; H_c depend du nombre de MCS par champ
+  T_hyst     = 50.0, 100.0, 150.0, 200.0    ! temperatures (K), 20 au plus
+  B_max      = 250.0       ! champ maximal (T)
+  n_B        = 81          ! champs par branche, de +B_max a -B_max
+  n_therm_B  = 200         ! pas MC de thermalisation par champ
+  n_mesure_B = 300         ! mesures par champ
 /

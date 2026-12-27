@@ -29,6 +29,7 @@ module mc_analyse
      real(dp) :: M_sat = 0.0_dp                   ! moment total colineaire T=0
      logical  :: Tc_C_ok = .false., Tc_chi_ok = .false.
      real(dp) :: Tc_C = 0.0_dp, Tc_chi = 0.0_dp
+     real(dp) :: eTc_C = 0.0_dp, eTc_chi = 0.0_dp ! erreur standard sur les echantillons
      integer  :: n_comp = 0
      real(dp) :: T_comp(NC_MAX) = 0.0_dp, e_comp(NC_MAX) = 0.0_dp
      type(pic_mc), allocatable :: pic(:)          ! maximum global de -dS_M
@@ -149,6 +150,8 @@ contains
     ! --- temperatures caracteristiques a B = 0 ---
     call maximum_courbe(par%T, r%C%v(:, 0), r%Tc_C, r%Tc_C_ok)
     call maximum_courbe(par%T, r%chis(r%ref)%v(:, 0), r%Tc_chi, r%Tc_chi_ok)
+    r%eTc_C   = erreur_Tc(par%T, m%C(:, 0, :))
+    r%eTc_chi = erreur_Tc(par%T, m%chis(r%ref, :, 0, :))
     num = par%T(nT)
     if (r%Tc_chi_ok) num = r%Tc_chi
     call compensation(par%T, r%Msg%v(:, 0), r%Msg%e(:, 0), num, 0.005_dp*r%M_sat, &
@@ -164,6 +167,18 @@ contains
        if (k > 0) r%pic_Tc(h) = refroidissement(par%T, r%dSmax%v(:, h), k)
     end do
   end subroutine analyser
+
+  function erreur_Tc(T, y) result(e)
+    ! Dispersion de la position du pic d'un echantillon a l'autre
+    real(dp), intent(in) :: T(:), y(:,:)
+    real(dp) :: e, moy, Tm(size(y, 2))
+    integer :: k
+    logical :: ok
+    do k = 1, size(y, 2)
+       call maximum_courbe(T, y(:, k), Tm(k), ok)
+    end do
+    call moyenne_erreur(Tm, moy, e)
+  end function erreur_Tc
 
   subroutine resumer(x, c)
     real(dp), intent(in) :: x(:, 0:, :)

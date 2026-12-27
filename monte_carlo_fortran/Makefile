@@ -10,7 +10,8 @@ endif
 FFLAGS  ?= -O3 -march=native -fopenmp -std=f2018 -Wall -Wextra -Wno-compare-reals
 OBJDIR  := build
 
-MODULES := mc_outils mc_reseau mc_modeles mc_simulation mc_analyse mc_entree mc_sorties
+MODULES := mc_outils mc_reseau mc_modeles mc_simulation mc_analyse mc_entree mc_sorties \
+           mc_hysteresis mc_diagramme mc_pilote
 OBJ     := $(MODULES:%=$(OBJDIR)/%.o)
 
 all: spinelle perovskite
@@ -30,6 +31,9 @@ $(OBJDIR)/mc_simulation.o: $(OBJDIR)/mc_modeles.o
 $(OBJDIR)/mc_analyse.o:    $(OBJDIR)/mc_simulation.o
 $(OBJDIR)/mc_entree.o:     $(OBJDIR)/mc_outils.o
 $(OBJDIR)/mc_sorties.o:    $(OBJDIR)/mc_analyse.o $(OBJDIR)/mc_simulation.o
+$(OBJDIR)/mc_hysteresis.o: $(OBJDIR)/mc_sorties.o
+$(OBJDIR)/mc_diagramme.o:  $(OBJDIR)/mc_sorties.o $(OBJDIR)/mc_entree.o
+$(OBJDIR)/mc_pilote.o:     $(OBJDIR)/mc_hysteresis.o $(OBJDIR)/mc_diagramme.o $(OBJDIR)/mc_entree.o
 
 debug:
 	$(MAKE) clean

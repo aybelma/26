@@ -4,7 +4,9 @@
 #   1. spins libres avec anisotropie sous champ : solution exacte
 #   2. cumulant de Binder au T_c connu de la litterature (reseaux cubique
 #      simple, diamant, pyrochlore) : valeur universelle attendue
-#   3. Potts q=2 avec J double = Ising
+#      (Potts q=2 avec J double = Ising)
+#   3. champ coercitif dans la limite T -> 0
+#   4. diagramme de phase : T_c proportionnelle a J
 # ======================================================================
 cd "$(dirname "$0")/.." || exit 1
 D=tests/tmp; rm -rf $D; mkdir -p $D
@@ -15,7 +17,7 @@ entree() { # fichier materiau spins simulation dossier
     "$2" "$3" "$4" "$5" > "$1"
 }
 
-lancer() { "$1" "$2" > "$2.log" 2>&1 || { echo "  ECHEC d'execution : voir $2.log"; echec=1; return 1; }; }
+lancer() { "$1" "$2" $3 > "$2.log" 2>&1 || { echo "  ECHEC d'execution : voir $2.log"; echec=1; return 1; }; }
 
 echo "--- 1. Spins libres S = 3/2, D = 2 K, B = 5 T : ecart maximal a la solution exacte"
 for mod in ising potts xy heisenberg; do
@@ -64,6 +66,34 @@ binder cubique_Heisenberg ./perovskite "L=8 S_B=1 J_BB=1"      "modele='heisenbe
 binder cubique_Potts_q2   ./perovskite "L=8 S_B=1 J_BB=2"      "modele='potts' q_potts=2"           4.5115 0.4655
 binder diamant_Ising      ./spinelle   "L=4 S_A=1 J_AA=1"      "modele='ising' ising_multi=.false." 2.7046 0.4655
 binder pyrochlore_Ising   ./spinelle   "L=4 S_B=1 S_Bp=1 J_BB=1 J_BBp=1 J_BpBp=1" "modele='ising' ising_multi=.false." 4.2139 0.4655
+
+echo "--- 3. Champ coercitif quand T -> 0 (cubique simple, J = 1 K, S = 1)"
+hyst() { # nom materiau spins hysteresis H_c_attendu tolerance
+  d=$D/hyst_$1
+  entree $d.nml "$2" "$3" "T_min=0.02 T_max=8 n_T=3 n_H=0 n_therm=1000 n_ech=4" $d
+  printf '&hysteresis T_hyst=0.02 %s /\n' "$4" >> $d.nml
+  lancer ./perovskite $d.nml hysteresis || return
+  awk -v nom="$1" -v ref=$5 -v tol=$6 '/^#/||NF==0{next}
+    {d=$2-ref; if(d<0)d=-d; ok=(d<tol)
+     printf "  %-22s H_c = %.3f T   attendu %.3f +- %.2f   %s\n", nom, $2, ref, tol, ok?"OK":"ECHEC"
+     exit !ok}' ${d}_hysteresis/coercitivite.dat || echec=1
+}
+# Ising : nucleation d'un spin parmi N=512 en n=200 MCS,
+#   g mu_B B = 6J - (T/2) ln(N n)  ->  B = 4.380 T
+hyst Ising_nucleation   "L=8 S_B=1 J_BB=1"       "modele='ising' ising_multi=.false." "B_max=6 n_B=241 n_therm_B=100 n_mesure_B=100" 4.380 0.10
+# Heisenberg uniaxial : retournement coherent de Stoner-Wohlfarth,
+#   g mu_B B = 2 D S  ->  B = 1.489 T
+hyst Stoner_Wohlfarth   "L=6 S_B=1 J_BB=1 D_B=1" "modele='heisenberg'" "B_max=2 n_B=81 n_therm_B=500 n_mesure_B=500" 1.489 0.10
+
+echo "--- 4. Diagramme de phase : T_c/J constant (cubique simple, Ising)"
+d=$D/diag
+entree $d.nml "L=6 S_B=1" "modele='ising' ising_multi=.false." "T_min=4 T_max=24 n_T=41 n_H=0 n_therm=500 n_mesure=4000 n_ech=4" $d
+printf '&diagramme parametre="J_BB" p_min=2 p_max=4 n_p=3 /\n' >> $d.nml
+lancer ./perovskite $d.nml diagramme && awk '/^#/||NF==0{next}
+  {r=$2/$1; n++; printf "  J = %.1f K   T_c(L=6) = %.2f K   T_c/J = %.3f\n", $1, $2, r
+   if(n==1||r<mi)mi=r; if(n==1||r>ma)ma=r}
+  END{ok=(n==3 && ma/mi<1.05 && mi>4.2 && ma<4.8); print "  rapport constant a 5 % pres, proche de 4.51 : " (ok?"OK":"ECHEC"); exit !ok}' \
+  ${d}_diagramme_J_BB/diagramme.dat || echec=1
 
 echo
 if [ $echec -eq 0 ]; then echo "Tous les tests sont passes."; rm -rf $D

@@ -37,11 +37,15 @@ module mc_simulation
 
 contains
 
-  subroutine simuler(par, res, m)
+  subroutine simuler(par, res, m, muet)
     type(parametres), intent(in) :: par
     type(reseau), intent(in) :: res(:)       ! un reseau par echantillon
     type(mesures), intent(out) :: m
+    logical, intent(in), optional :: muet    ! .true. : sans suivi a l'ecran
     integer :: ech, nT, nH, ne
+    logical :: suivi
+    suivi = .true.
+    if (present(muet)) suivi = .not. muet
     nT = par%nT; nH = par%nH; ne = par%n_ech
     allocate(m%E(nT,0:nH,ne), m%C(nT,0:nH,ne), m%Mabs(nT,0:nH,ne), m%Mh(nT,0:nH,ne), &
          m%M2(nT,0:nH,ne), m%U4(nT,0:nH,ne), m%ms(NS_MAX,nT,0:nH,ne), &
@@ -61,16 +65,17 @@ contains
     end do
     !$omp parallel do schedule(dynamic) default(shared) private(ech)
     do ech = 1, ne
-       call recuit(par, res(ech), ech, m)
+       call recuit(par, res(ech), ech, m, suivi)
     end do
     !$omp end parallel do
   end subroutine simuler
 
-  subroutine recuit(par, res, ech, m)
+  subroutine recuit(par, res, ech, m, suivi)
     type(parametres), intent(in) :: par
     type(reseau), intent(in) :: res
     integer, intent(in) :: ech
     type(mesures), intent(inout) :: m
+    logical, intent(in) :: suivi
     type(etat), allocatable :: e(:)
     type(accumulateur), allocatable :: acc(:)
     type(generateur) :: g
@@ -129,7 +134,7 @@ contains
                call arret('derive numerique de l''energie')
           call ranger(par, res, acc(h), it, h, ech, m)
        end do
-       if (modulo(par%nT - it + 1, max(1, par%nT/10)) == 0 .or. it == 1) then
+       if (suivi .and. (modulo(par%nT - it + 1, max(1, par%nT/10)) == 0 .or. it == 1)) then
           !$omp critical
           write(*, '(3x,a,i3,a,f8.2,a,i4,a)') 'echantillon ', ech, ' : T = ', par%T(it), &
                ' K fait (', nint(100.0*(par%nT - it + 1)/par%nT), ' %)'

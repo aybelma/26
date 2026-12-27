@@ -39,6 +39,7 @@ module mc_modeles
      real(dp) :: niv(NIV_MAX, NS_MAX) = 0.0_dp
      real(dp) :: pas(NS_MAX) = 1.0_dp      ! amplitude des rotations
      real(dp) :: acc(NS_MAX) = 0.0_dp, ess(NS_MAX) = 0.0_dp
+     logical  :: locale = .false.          ! .true. : dynamique locale seule (hysteresis)
   end type etat
 
 contains
@@ -112,12 +113,12 @@ contains
        call bain_potts(e, par, res)
     case (XY)
        call metropolis_xy(e, par, res)
-       call surrelaxation(e, par, res)
+       if (.not. e%locale) call surrelaxation(e, par, res)
     case (HEISENBERG)
        call metropolis_heis(e, par, res)
-       call surrelaxation(e, par, res)
+       if (.not. e%locale) call surrelaxation(e, par, res)
     end select
-    if (par%equilibre .and. par%nH > 0) call renverser(e, par, res)
+    if (par%equilibre .and. par%nH > 0 .and. .not. e%locale) call renverser(e, par, res)
   end subroutine balayage
 
   subroutine bain_ising(e, par, res)
@@ -197,7 +198,8 @@ contains
           b = b + res%Jv(k)*e%s(1:2, res%vois(k))
        end do
        s0 = e%s(1:2, i)
-       retourne = alea(e%g) < 0.1_dp       ! 10 % de retournements S -> -S
+       retourne = .false.
+       if (.not. e%locale) retourne = alea(e%g) < 0.1_dp    ! 10 % de retournements S -> -S
        if (retourne) then
           s1 = -s0
        else
@@ -229,7 +231,8 @@ contains
           b = b + res%Jv(k)*e%s(1:3, res%vois(k))
        end do
        s0 = e%s(1:3, i)
-       retourne = alea(e%g) < 0.1_dp
+       retourne = .false.
+       if (.not. e%locale) retourne = alea(e%g) < 0.1_dp
        if (retourne) then
           s1 = -s0
        else

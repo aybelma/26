@@ -9,14 +9,36 @@ module mc_entree
 
 contains
 
-  subroutine arguments(defaut, fichier, modele_force)
-    ! Usage : programme [fichier.nml] [modele]
+  subroutine arguments(defaut, fichier, modele_force, mode_force)
+    ! Usage : programme [fichier.nml] [modele] [calcul]
+    ! modele : ising, potts, xy, heisenberg
+    ! calcul : temperature, diagramme, hysteresis
     character(len=*), intent(in)  :: defaut
-    character(len=*), intent(out) :: fichier, modele_force
-    fichier = defaut; modele_force = ''
+    character(len=*), intent(out) :: fichier, modele_force, mode_force
+    character(len=200) :: arg
+    integer :: i
+    fichier = defaut; modele_force = ''; mode_force = ''
     if (command_argument_count() >= 1) call get_command_argument(1, fichier)
-    if (command_argument_count() >= 2) call get_command_argument(2, modele_force)
+    do i = 2, command_argument_count()
+       call get_command_argument(i, arg)
+       if (code_mode(arg) > 0) then
+          mode_force = arg
+       else
+          modele_force = arg
+       end if
+    end do
   end subroutine arguments
+
+  pure function code_mode(nom) result(m)
+    character(len=*), intent(in) :: nom
+    integer :: m
+    select case (trim(minuscule(adjustl(nom))))
+    case ('temperature');              m = MODE_TEMPERATURE
+    case ('diagramme', 'phase');       m = MODE_DIAGRAMME
+    case ('hysteresis', 'hysteresys'); m = MODE_HYSTERESIS
+    case default;                      m = 0
+    end select
+  end function code_mode
 
   subroutine lire_ok(ios, msg, groupe)
     integer, intent(in) :: ios
@@ -36,12 +58,12 @@ contains
     end select
   end function facteur_unite
 
-  subroutine lire_commun(u, modele_force, par)
+  subroutine lire_commun(u, modele_force, mode_force, par)
     ! par%systeme doit etre defini avant l'appel
     integer, intent(in) :: u
-    character(len=*), intent(in) :: modele_force
+    character(len=*), intent(in) :: modele_force, mode_force
     type(parametres), intent(inout) :: par
-    character(len=20)  :: modele
+    character(len=20)  :: modele, mode
     character(len=200) :: dossier, msg
     integer  :: q_potts, n_T, n_H, n_therm, n_mesure, n_intervalle, n_ech, graine
     integer  :: n_atomes, ios, i
@@ -51,6 +73,12 @@ contains
     namelist /simulation/ T_min, T_max, n_T, H_max, n_H, n_therm, n_mesure, &
          n_intervalle, n_ech, graine, equilibre
     namelist /sorties/ dossier, theta_D, n_atomes, masse_molaire
+    character(len=20) :: parametre
+    integer  :: n_p, n_B, n_therm_B, n_mesure_B
+    real(dp) :: p_min, p_max, B_max, T_hyst(NTH_MAX)
+    namelist /calcul/ mode
+    namelist /diagramme/ parametre, p_min, p_max, n_p
+    namelist /hysteresis/ T_hyst, B_max, n_B, n_therm_B, n_mesure_B
 
     modele = 'ising'; q_potts = 3; ising_multi = .true.
     T_min = 10.0_dp; T_max = 600.0_dp; n_T = 60; H_max = 5.0_dp; n_H = 5
@@ -90,7 +118,51 @@ contains
     par%dossier = dossier
     if (len_trim(dossier) == 0) &
          par%dossier = 'resultats_'//trim(par%systeme)//'_'//trim(nom_modele(par%modele))
+
+    ! groupes facultatifs : type de calcul, diagramme, hysteresis
+    mode = 'temperature'
+    rewind(u); read(u, nml=calcul, iostat=ios, iomsg=msg); call lire_facultatif(ios, msg, 'calcul')
+    if (len_trim(mode_force) > 0) mode = mode_force
+    par%mode = code_mode(mode)
+    if (par%mode == 0) call arret("mode : 'temperature', 'diagramme' ou 'hysteresis'")
+
+    parametre = ''; p_min = 0.0_dp; p_max = 0.0_dp; n_p = 11
+    rewind(u); read(u, nml=diagramme, iostat=ios, iomsg=msg); call lire_facultatif(ios, msg, 'diagramme')
+    if (par%mode == MODE_DIAGRAMME) then
+       if (len_trim(parametre) == 0) call arret('&diagramme : indiquer parametre, p_min, p_max, n_p')
+       if (n_p < 2 .or. p_max <= p_min) call arret('&diagramme : il faut n_p >= 2 et p_min < p_max')
+       par%nom_p = adjustl(parametre)
+       par%p = [(p_min + (p_max - p_min)*real(i - 1, dp)/real(n_p - 1, dp), i = 1, n_p)]
+       ! B = 0 : T_c et T_comp sont definies sans champ
+       par%nH = 0
+       deallocate(par%H); allocate(par%H(0:0)); par%H = 0.0_dp
+       par%dossier = trim(par%dossier)//'_diagramme_'//trim(par%nom_p)
+    end if
+
+    T_hyst = -1.0_dp; B_max = 100.0_dp; n_B = 81; n_therm_B = 200; n_mesure_B = 300
+    rewind(u); read(u, nml=hysteresis, iostat=ios, iomsg=msg); call lire_facultatif(ios, msg, 'hysteresis')
+    if (par%mode == MODE_HYSTERESIS) then
+       par%nTh = count(T_hyst > 0.0_dp)
+       if (par%nTh == 0) call arret('&hysteresis : indiquer au moins une temperature T_hyst > 0')
+       par%Th(1:par%nTh) = pack(T_hyst, T_hyst > 0.0_dp)
+       do i = 2, par%nTh
+          if (par%Th(i) <= par%Th(i-1)) call arret('&hysteresis : T_hyst doit etre croissante')
+       end do
+       if (B_max <= 0.0_dp .or. n_B < 3 .or. n_therm_B < 0 .or. n_mesure_B < 1) &
+            call arret('&hysteresis : il faut B_max > 0, n_B >= 3, n_therm_B >= 0, n_mesure_B >= 1')
+       if (modulo(n_B, 2) == 0) n_B = n_B + 1          ! B = 0 doit etre sur la grille
+       par%B_max = B_max; par%nB = n_B
+       par%n_therm_B = n_therm_B; par%n_mesure_B = n_mesure_B
+       par%dossier = trim(par%dossier)//'_hysteresis'
+    end if
   end subroutine lire_commun
+
+  subroutine lire_facultatif(ios, msg, groupe)
+    use, intrinsic :: iso_fortran_env, only: iostat_end
+    integer, intent(in) :: ios
+    character(len=*), intent(in) :: msg, groupe
+    if (ios /= iostat_end) call lire_ok(ios, msg, groupe)
+  end subroutine lire_facultatif
 
   subroutine verifier_especes(par)
     type(parametres), intent(in) :: par
@@ -104,8 +176,6 @@ contains
                'Ising multi-niveaux : S doit etre entier ou demi-entier, site '//trim(par%esp(a)%nom))
        end if
     end do
-    if (par%modele == POTTS .and. any(par%esp(1:par%ns)%D /= 0.0_dp)) &
-         write(*, '(a)') ' Note : anisotropie D sans effet dans le modele de Potts, elle est ignoree.'
   end subroutine verifier_especes
 
 end module mc_entree
